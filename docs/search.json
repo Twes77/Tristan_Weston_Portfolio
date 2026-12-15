@@ -1,33 +1,367 @@
 [
   {
-    "objectID": "story_telling.html",
-    "href": "story_telling.html",
-    "title": "about me",
+    "objectID": "what_makes_a_hit.html",
+    "href": "what_makes_a_hit.html",
+    "title": "What Makes a Hit?",
     "section": "",
-    "text": "MarkDown Basics",
+    "text": "Code\nlibrary(tidyverse)\nlibrary(scales)\n\ngreen &lt;- \"#1DB954\"\nmy_theme &lt;- theme_minimal(base_size = 13) +\n  theme(plot.title = element_text(face = \"bold\"),\n        plot.subtitle = element_text(size = 10),\n        panel.grid.minor = element_blank())",
     "crumbs": [
-      "Story Telling"
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
     ]
   },
   {
-    "objectID": "story_telling.html#title-2-header",
-    "href": "story_telling.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
+    "objectID": "what_makes_a_hit.html#the-question",
+    "href": "what_makes_a_hit.html#the-question",
+    "title": "What Makes a Hit?",
+    "section": "The question",
+    "text": "The question\nEvery Spotify song has a popularity score (0–100) and audio features describing how it sounds. So do popular songs sound different from unpopular ones, and does the answer depend on the genre?",
     "crumbs": [
-      "Story Telling"
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
     ]
   },
   {
-    "objectID": "Story_Telling/project2.html",
-    "href": "Story_Telling/project2.html",
+    "objectID": "what_makes_a_hit.html#the-data",
+    "href": "what_makes_a_hit.html#the-data",
+    "title": "What Makes a Hit?",
+    "section": "The data",
+    "text": "The data\nThe data is a TidyTuesday collection of Spotify songs from six genres, pulled from the Spotify API. I removed duplicate songs (the same song on several playlists) and songs with a popularity of 0 (usually removed tracks). Within each genre, the top 25% by popularity are hits and the bottom 25% are low performers. Comparing within genres keeps a popular genre from filling the hits group on its own.\n\n\nCode\nfeatures &lt;- c(\"danceability\", \"energy\", \"speechiness\", \"acousticness\",\n              \"instrumentalness\", \"liveness\", \"valence\")   \n\nsongs &lt;- read_csv(\"https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-01-21/spotify_songs.csv\") |&gt;\n  distinct(track_id, .keep_all = TRUE) |&gt;\n  filter(track_popularity &gt; 0) |&gt;\n  mutate(genre = case_match(playlist_genre, \"edm\" ~ \"EDM\", \"latin\" ~ \"Latin\", \"pop\" ~ \"Pop\",\n                            \"r&b\" ~ \"R&B\", \"rap\" ~ \"Rap\", \"rock\" ~ \"Rock\")) |&gt;\n  select(genre, track_popularity, all_of(features)) |&gt;\n  group_by(genre) |&gt;\n  mutate(tier = case_when(\n    track_popularity &gt;= quantile(track_popularity, 0.75) ~ \"Hits\",\n    track_popularity &lt;= quantile(track_popularity, 0.25) ~ \"Low\",\n    .default = \"Middle\")) |&gt;\n  ungroup()\n\n# Average of each feature for hits and low performers in each genre\nfeature_avgs &lt;- songs |&gt;\n  filter(tier != \"Middle\") |&gt;\n  pivot_longer(all_of(features), names_to = \"feature\", values_to = \"value\") |&gt;\n  mutate(feature = str_to_title(feature))",
+    "crumbs": [
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
+    ]
+  },
+  {
+    "objectID": "what_makes_a_hit.html#finding-1-genre-sets-the-baseline",
+    "href": "what_makes_a_hit.html#finding-1-genre-sets-the-baseline",
+    "title": "What Makes a Hit?",
+    "section": "Finding 1: Genre sets the baseline",
+    "text": "Finding 1: Genre sets the baseline\n\n\nCode\ngenre_stats &lt;- songs |&gt;\n  group_by(genre) |&gt;\n  summarise(median_pop = median(track_popularity)) |&gt;\n  arrange(desc(median_pop))\n\nsongs |&gt;\n  mutate(genre = fct_reorder(genre, track_popularity, .fun = median)) |&gt;\n  ggplot(aes(x = track_popularity, y = genre, fill = genre == genre_stats$genre[1])) +\n  geom_boxplot(width = 0.6, outlier.alpha = 0.15) +\n  scale_fill_manual(values = c(`TRUE` = green, `FALSE` = \"grey80\"), guide = \"none\") +\n  labs(title = str_c(genre_stats$genre[1], \" songs are the most popular on average\"),\n       subtitle = \"Spotify popularity score by genre, sorted by median\",\n       x = \"Popularity score\", y = NULL) +\n  my_theme\n\n\n\n\n\n\n\n\nFigure 1\n\n\n\n\n\nPop has the highest median popularity (52) and EDM the lowest (36). Every genre spans nearly the full range, so genre alone doesn’t make a hit.",
+    "crumbs": [
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
+    ]
+  },
+  {
+    "objectID": "what_makes_a_hit.html#finding-2-how-hits-sound-different",
+    "href": "what_makes_a_hit.html#finding-2-how-hits-sound-different",
+    "title": "What Makes a Hit?",
+    "section": "Finding 2: How hits sound different",
+    "text": "Finding 2: How hits sound different\n\n\nCode\noverall &lt;- feature_avgs |&gt;\n  group_by(feature, tier) |&gt;\n  summarise(avg = mean(value), .groups = \"drop\") |&gt;\n  pivot_wider(names_from = tier, values_from = avg) |&gt;\n  mutate(diff = Hits - Low, feature = fct_reorder(feature, diff))\n\ntop_diff &lt;- overall |&gt; slice_max(abs(diff), n = 1)\n\nggplot(overall, aes(y = feature)) +\n  geom_segment(aes(x = Low, xend = Hits, yend = feature), color = \"grey75\", linewidth = 1.5) +\n  geom_point(aes(x = Low), color = \"grey55\", size = 4) +\n  geom_point(aes(x = Hits), color = green, size = 4) +\n  labs(title = \"Hits and low performers sound surprisingly alike\",\n       subtitle = \"Average feature score: hits (green) vs. low performers (grey)\",\n       x = \"Average score (0-1)\", y = NULL) +\n  my_theme\n\n\n\n\n\n\n\n\nFigure 2\n\n\n\n\n\nThe biggest gap is in instrumentalness: hits average 0.05 and low performers 0.11.",
+    "crumbs": [
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
+    ]
+  },
+  {
+    "objectID": "what_makes_a_hit.html#finding-3-what-works-depends-on-the-genre",
+    "href": "what_makes_a_hit.html#finding-3-what-works-depends-on-the-genre",
+    "title": "What Makes a Hit?",
+    "section": "Finding 3: What works depends on the genre",
+    "text": "Finding 3: What works depends on the genre\n\n\nCode\ngenre_diffs &lt;- feature_avgs |&gt;\n  group_by(genre, feature, tier) |&gt;\n  summarise(avg = mean(value), .groups = \"drop\") |&gt;\n  pivot_wider(names_from = tier, values_from = avg) |&gt;\n  mutate(diff = Hits - Low,\n         feature = factor(feature, levels = levels(overall$feature))) |&gt;\n  left_join(count(songs, genre), by = \"genre\") |&gt;\n  mutate(genre = str_c(genre, \"\\n\", comma(n), \" songs\"))\n\nggplot(genre_diffs, aes(x = genre, y = feature, fill = diff)) +\n  geom_tile(color = \"white\", linewidth = 1) +\n  geom_text(aes(label = sprintf(\"%+.2f\", diff)), size = 3.5) +\n  scale_fill_gradient2(low = \"#C0392B\", mid = \"white\", high = green, guide = \"none\") +\n  labs(title = \"Each genre rewards a different sound\",\n       subtitle = \"Hits minus low performers. Green = hits score higher, red = lower\",\n       x = NULL, y = NULL) +\n  my_theme +\n  theme(panel.grid = element_blank())\n\n\n\n\n\n\n\n\nFigure 3\n\n\n\n\n\nA row that changes color across genres is a feature that helps in some genres and hurts in others, which the overall average in Finding 2 hides.\nInstrumentalness has some red in every genre, meaning that in each genre, hits are more likely to have vocals than low performers. Energy also has red in all categories, meaning hits are a little less energetic which is surprising. Acousticness is green in all, so hits are slightly more acoustic. Valence seems to depend more on genre, showing that hits are more happy in EDM and Latin, but more sad in R&B.",
+    "crumbs": [
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
+    ]
+  },
+  {
+    "objectID": "what_makes_a_hit.html#what-this-means",
+    "href": "what_makes_a_hit.html#what-this-means",
+    "title": "What Makes a Hit?",
+    "section": "What this means",
+    "text": "What this means\nAfter analyzing the data, I have found that hits do not have one secret sound. Overall differences are small, so audio features only explain a little of a songs popularity. One consistant aspect is vocals(low instrumentalness), especially in EDM. Besides that, what works depends on the genre, as with valence in EDM vs R&B. For artists and labels, that means that sound alone won’t predict a hit. An artists fame and promotion likely matter more.",
+    "crumbs": [
+      "Story Telling",
+      "What Makes a Hit? (Spotify)"
+    ]
+  },
+  {
+    "objectID": "Story_Telling/project3.html",
+    "href": "Story_Telling/project3.html",
     "title": "Client Report - [Insert Project Title]",
     "section": "",
     "text": "Paste in a template\n\n\n\n\n Back to top",
     "crumbs": [
       "Story Telling",
+      "Project 3"
+    ]
+  },
+  {
+    "objectID": "Story_Telling/project1.html",
+    "href": "Story_Telling/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top"
+  },
+  {
+    "objectID": "ml.html",
+    "href": "ml.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Machine Learning"
+    ]
+  },
+  {
+    "objectID": "ml.html#title-2-header",
+    "href": "ml.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Machine Learning"
+    ]
+  },
+  {
+    "objectID": "Machine_Learning/project2.html",
+    "href": "Machine_Learning/project2.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Machine Learning",
       "Project 2"
+    ]
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics"
+  },
+  {
+    "objectID": "index.html#title-2-header",
+    "href": "index.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics"
+  },
+  {
+    "objectID": "Full_Stack/project2.html",
+    "href": "Full_Stack/project2.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Full Stack",
+      "Project 2"
+    ]
+  },
+  {
+    "objectID": "exploration.html",
+    "href": "exploration.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Data Exploration"
+    ]
+  },
+  {
+    "objectID": "exploration.html#title-2-header",
+    "href": "exploration.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Data Exploration"
+    ]
+  },
+  {
+    "objectID": "Competition/project3.html",
+    "href": "Competition/project3.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Competitions",
+      "Project 3"
+    ]
+  },
+  {
+    "objectID": "Competition/project1.html",
+    "href": "Competition/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Competitions",
+      "Project 1"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Projects/project2.html",
+    "href": "Cleansing_Projects/project2.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Cleansing",
+      "Project 2"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Exploration/project3.html",
+    "href": "Cleansing_Exploration/project3.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Exploration",
+      "Project 3"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Exploration/project1.html",
+    "href": "Cleansing_Exploration/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Exploration",
+      "Project 1"
+    ]
+  },
+  {
+    "objectID": "cleansing.html",
+    "href": "cleansing.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Data Cleansing"
+    ]
+  },
+  {
+    "objectID": "cleansing.html#title-2-header",
+    "href": "cleansing.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Data Cleansing"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Exploration/project2.html",
+    "href": "Cleansing_Exploration/project2.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Exploration",
+      "Project 2"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Projects/project1.html",
+    "href": "Cleansing_Projects/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Cleansing",
+      "Project 1"
+    ]
+  },
+  {
+    "objectID": "Cleansing_Projects/project3.html",
+    "href": "Cleansing_Projects/project3.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Data Cleansing",
+      "Project 3"
+    ]
+  },
+  {
+    "objectID": "Competition/project2.html",
+    "href": "Competition/project2.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Competitions",
+      "Project 2"
+    ]
+  },
+  {
+    "objectID": "competition.html",
+    "href": "competition.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Competitions",
+      "Competition"
+    ]
+  },
+  {
+    "objectID": "competition.html#title-2-header",
+    "href": "competition.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Competitions",
+      "Competition"
+    ]
+  },
+  {
+    "objectID": "Full_Stack/project1.html",
+    "href": "Full_Stack/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Full Stack",
+      "Project 1"
+    ]
+  },
+  {
+    "objectID": "full_stack.html",
+    "href": "full_stack.html",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Full Stack"
+    ]
+  },
+  {
+    "objectID": "full_stack.html#title-2-header",
+    "href": "full_stack.html#title-2-header",
+    "title": "about me",
+    "section": "",
+    "text": "MarkDown Basics",
+    "crumbs": [
+      "Full Stack"
+    ]
+  },
+  {
+    "objectID": "Machine_Learning/project1.html",
+    "href": "Machine_Learning/project1.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Machine Learning",
+      "Project 1"
+    ]
+  },
+  {
+    "objectID": "Machine_Learning/project3.html",
+    "href": "Machine_Learning/project3.html",
+    "title": "Client Report - [Insert Project Title]",
+    "section": "",
+    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "crumbs": [
+      "Machine Learning",
+      "Project 3"
     ]
   },
   {
@@ -59,13 +393,6 @@
     "text": "2019 Eagle Scout Award"
   },
   {
-    "objectID": "resume.html#publications",
-    "href": "resume.html#publications",
-    "title": "Isaac Newtons’s CV",
-    "section": "",
-    "text": "1669 Newton Sir I, De analysi per æquationes numero terminorum infinitas.\n1669 Lectiones opticæ.\netc. etc. etc.\n\n\n\n2012 Infinitesimal calculus for solutions to physics problems, SMBC patent 001"
-  },
-  {
     "objectID": "resume.html#occupation",
     "href": "resume.html#occupation",
     "title": "Tristan Weston’s Resume",
@@ -73,344 +400,34 @@
     "text": "2020-2023 Einstein Bros Bagels, Beaverton\n\nSold bagels\nMade sandwiches\n\n2024 Longhouse Ilani, Ridgefield\n\nHost for sushi resturaunt\nWas in charge of seating for the resturaunt and taking to-go orders"
   },
   {
-    "objectID": "Machine_Learning/project3.html",
-    "href": "Machine_Learning/project3.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Machine Learning",
-      "Project 3"
-    ]
-  },
-  {
-    "objectID": "Machine_Learning/project1.html",
-    "href": "Machine_Learning/project1.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Machine Learning",
-      "Project 1"
-    ]
-  },
-  {
-    "objectID": "full_stack.html",
-    "href": "full_stack.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Full Stack"
-    ]
-  },
-  {
-    "objectID": "full_stack.html#title-2-header",
-    "href": "full_stack.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Full Stack"
-    ]
-  },
-  {
-    "objectID": "Full_Stack/project1.html",
-    "href": "Full_Stack/project1.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Full Stack",
-      "Project 1"
-    ]
-  },
-  {
-    "objectID": "competition.html",
-    "href": "competition.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Competitions",
-      "Competition"
-    ]
-  },
-  {
-    "objectID": "competition.html#title-2-header",
-    "href": "competition.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Competitions",
-      "Competition"
-    ]
-  },
-  {
-    "objectID": "Competition/project2.html",
-    "href": "Competition/project2.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Competitions",
-      "Project 2"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Projects/project3.html",
-    "href": "Cleansing_Projects/project3.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Cleansing",
-      "Project 3"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Projects/project1.html",
-    "href": "Cleansing_Projects/project1.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Cleansing",
-      "Project 1"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Exploration/project2.html",
-    "href": "Cleansing_Exploration/project2.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Exploration",
-      "Project 2"
-    ]
-  },
-  {
-    "objectID": "cleansing.html",
-    "href": "cleansing.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Data Cleansing"
-    ]
-  },
-  {
-    "objectID": "cleansing.html#title-2-header",
-    "href": "cleansing.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Data Cleansing"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Exploration/project1.html",
-    "href": "Cleansing_Exploration/project1.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Exploration",
-      "Project 1"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Exploration/project3.html",
-    "href": "Cleansing_Exploration/project3.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Exploration",
-      "Project 3"
-    ]
-  },
-  {
-    "objectID": "Cleansing_Projects/project2.html",
-    "href": "Cleansing_Projects/project2.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Data Cleansing",
-      "Project 2"
-    ]
-  },
-  {
-    "objectID": "Competition/project1.html",
-    "href": "Competition/project1.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Competitions",
-      "Project 1"
-    ]
-  },
-  {
-    "objectID": "Competition/project3.html",
-    "href": "Competition/project3.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Competitions",
-      "Project 3"
-    ]
-  },
-  {
-    "objectID": "exploration.html",
-    "href": "exploration.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Data Exploration"
-    ]
-  },
-  {
-    "objectID": "exploration.html#title-2-header",
-    "href": "exploration.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Data Exploration"
-    ]
-  },
-  {
-    "objectID": "Full_Stack/project2.html",
-    "href": "Full_Stack/project2.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Full Stack",
-      "Project 2"
-    ]
-  },
-  {
-    "objectID": "index.html",
-    "href": "index.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics"
-  },
-  {
-    "objectID": "index.html#title-2-header",
-    "href": "index.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics"
-  },
-  {
-    "objectID": "Machine_Learning/project2.html",
-    "href": "Machine_Learning/project2.html",
-    "title": "Client Report - [Insert Project Title]",
-    "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
-    "crumbs": [
-      "Machine Learning",
-      "Project 2"
-    ]
-  },
-  {
-    "objectID": "ml.html",
-    "href": "ml.html",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Machine Learning"
-    ]
-  },
-  {
-    "objectID": "ml.html#title-2-header",
-    "href": "ml.html#title-2-header",
-    "title": "about me",
-    "section": "",
-    "text": "MarkDown Basics",
-    "crumbs": [
-      "Machine Learning"
-    ]
-  },
-  {
-    "objectID": "Story_Telling/project1.html",
-    "href": "Story_Telling/project1.html",
+    "objectID": "Story_Telling/project2.html",
+    "href": "Story_Telling/project2.html",
     "title": "Client Report - [Insert Project Title]",
     "section": "",
     "text": "Paste in a template\n\n\n\n\n Back to top",
     "crumbs": [
       "Story Telling",
-      "Project 1"
+      "Project 2"
     ]
   },
   {
-    "objectID": "Story_Telling/project3.html",
-    "href": "Story_Telling/project3.html",
-    "title": "Client Report - [Insert Project Title]",
+    "objectID": "story_telling.html",
+    "href": "story_telling.html",
+    "title": "Story Telling",
     "section": "",
-    "text": "Paste in a template\n\n\n\n\n Back to top",
+    "text": "Do popular songs on Spotify sound different from unpopular ones? Using about 26,000 songs across six genres, I compare the audio features of hits and low performers within each genre. The main finding: there’s no single “hit sound.” Vocals are the most consistent signal, and what else works depends on the genre.\nSkills: R, tidyverse (wrangling, pivots, joins), ggplot2",
     "crumbs": [
-      "Story Telling",
-      "Project 3"
+      "Story Telling"
     ]
   },
   {
-    "objectID": "what_makes_a_hit.html",
-    "href": "what_makes_a_hit.html",
-    "title": "What Makes a Hit?",
+    "objectID": "story_telling.html#what-makes-a-hit",
+    "href": "story_telling.html#what-makes-a-hit",
+    "title": "Story Telling",
     "section": "",
-    "text": "Code\nlibrary(tidyverse)\nlibrary(scales)\n\ngreen &lt;- \"#1DB954\"\nmy_theme &lt;- theme_minimal(base_size = 13) +\n  theme(plot.title = element_text(face = \"bold\"),\n        plot.subtitle = element_text(size = 10),\n        panel.grid.minor = element_blank())"
-  },
-  {
-    "objectID": "what_makes_a_hit.html#the-question",
-    "href": "what_makes_a_hit.html#the-question",
-    "title": "What Makes a Hit?",
-    "section": "The question",
-    "text": "The question\nEvery Spotify song has a popularity score (0–100) and audio features describing how it sounds. So do popular songs sound different from unpopular ones, and does the answer depend on the genre?"
-  },
-  {
-    "objectID": "what_makes_a_hit.html#the-data",
-    "href": "what_makes_a_hit.html#the-data",
-    "title": "What Makes a Hit?",
-    "section": "The data",
-    "text": "The data\nThe data is a TidyTuesday collection of Spotify songs from six genres, pulled from the Spotify API. I removed duplicate songs (the same song on several playlists) and songs with a popularity of 0 (usually removed tracks). Within each genre, the top 25% by popularity are hits and the bottom 25% are low performers. Comparing within genres keeps a popular genre from filling the hits group on its own.\n\n\nCode\nfeatures &lt;- c(\"danceability\", \"energy\", \"speechiness\", \"acousticness\",\n              \"instrumentalness\", \"liveness\", \"valence\")   \n\nsongs &lt;- read_csv(\"https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-01-21/spotify_songs.csv\") |&gt;\n  distinct(track_id, .keep_all = TRUE) |&gt;\n  filter(track_popularity &gt; 0) |&gt;\n  mutate(genre = case_match(playlist_genre, \"edm\" ~ \"EDM\", \"latin\" ~ \"Latin\", \"pop\" ~ \"Pop\",\n                            \"r&b\" ~ \"R&B\", \"rap\" ~ \"Rap\", \"rock\" ~ \"Rock\")) |&gt;\n  select(genre, track_popularity, all_of(features)) |&gt;\n  group_by(genre) |&gt;\n  mutate(tier = case_when(\n    track_popularity &gt;= quantile(track_popularity, 0.75) ~ \"Hits\",\n    track_popularity &lt;= quantile(track_popularity, 0.25) ~ \"Low\",\n    .default = \"Middle\")) |&gt;\n  ungroup()\n\n# Average of each feature for hits and low performers in each genre\nfeature_avgs &lt;- songs |&gt;\n  filter(tier != \"Middle\") |&gt;\n  pivot_longer(all_of(features), names_to = \"feature\", values_to = \"value\") |&gt;\n  mutate(feature = str_to_title(feature))"
-  },
-  {
-    "objectID": "what_makes_a_hit.html#finding-1-genre-sets-the-baseline",
-    "href": "what_makes_a_hit.html#finding-1-genre-sets-the-baseline",
-    "title": "What Makes a Hit?",
-    "section": "Finding 1: Genre sets the baseline",
-    "text": "Finding 1: Genre sets the baseline\n\n\nCode\ngenre_stats &lt;- songs |&gt;\n  group_by(genre) |&gt;\n  summarise(median_pop = median(track_popularity)) |&gt;\n  arrange(desc(median_pop))\n\nsongs |&gt;\n  mutate(genre = fct_reorder(genre, track_popularity, .fun = median)) |&gt;\n  ggplot(aes(x = track_popularity, y = genre, fill = genre == genre_stats$genre[1])) +\n  geom_boxplot(width = 0.6, outlier.alpha = 0.15) +\n  scale_fill_manual(values = c(`TRUE` = green, `FALSE` = \"grey80\"), guide = \"none\") +\n  labs(title = str_c(genre_stats$genre[1], \" songs are the most popular on average\"),\n       subtitle = \"Spotify popularity score by genre, sorted by median\",\n       x = \"Popularity score\", y = NULL) +\n  my_theme\n\n\n\n\n\n\n\n\nFigure 1\n\n\n\n\n\nPop has the highest median popularity (52) and EDM the lowest (36). Every genre spans nearly the full range, so genre alone doesn’t make a hit."
-  },
-  {
-    "objectID": "what_makes_a_hit.html#finding-2-how-hits-sound-different",
-    "href": "what_makes_a_hit.html#finding-2-how-hits-sound-different",
-    "title": "What Makes a Hit?",
-    "section": "Finding 2: How hits sound different",
-    "text": "Finding 2: How hits sound different\n\n\nCode\noverall &lt;- feature_avgs |&gt;\n  group_by(feature, tier) |&gt;\n  summarise(avg = mean(value), .groups = \"drop\") |&gt;\n  pivot_wider(names_from = tier, values_from = avg) |&gt;\n  mutate(diff = Hits - Low, feature = fct_reorder(feature, diff))\n\ntop_diff &lt;- overall |&gt; slice_max(abs(diff), n = 1)\n\nggplot(overall, aes(y = feature)) +\n  geom_segment(aes(x = Low, xend = Hits, yend = feature), color = \"grey75\", linewidth = 1.5) +\n  geom_point(aes(x = Low), color = \"grey55\", size = 4) +\n  geom_point(aes(x = Hits), color = green, size = 4) +\n  labs(title = \"Hits and low performers sound surprisingly alike\",\n       subtitle = \"Average feature score: hits (green) vs. low performers (grey)\",\n       x = \"Average score (0-1)\", y = NULL) +\n  my_theme\n\n\n\n\n\n\n\n\nFigure 2\n\n\n\n\n\nThe biggest gap is in instrumentalness: hits average 0.05 and low performers 0.11."
-  },
-  {
-    "objectID": "what_makes_a_hit.html#finding-3-what-works-depends-on-the-genre",
-    "href": "what_makes_a_hit.html#finding-3-what-works-depends-on-the-genre",
-    "title": "What Makes a Hit?",
-    "section": "Finding 3: What works depends on the genre",
-    "text": "Finding 3: What works depends on the genre\n\n\nCode\ngenre_diffs &lt;- feature_avgs |&gt;\n  group_by(genre, feature, tier) |&gt;\n  summarise(avg = mean(value), .groups = \"drop\") |&gt;\n  pivot_wider(names_from = tier, values_from = avg) |&gt;\n  mutate(diff = Hits - Low,\n         feature = factor(feature, levels = levels(overall$feature))) |&gt;\n  left_join(count(songs, genre), by = \"genre\") |&gt;\n  mutate(genre = str_c(genre, \"\\n\", comma(n), \" songs\"))\n\nggplot(genre_diffs, aes(x = genre, y = feature, fill = diff)) +\n  geom_tile(color = \"white\", linewidth = 1) +\n  geom_text(aes(label = sprintf(\"%+.2f\", diff)), size = 3.5) +\n  scale_fill_gradient2(low = \"#C0392B\", mid = \"white\", high = green, guide = \"none\") +\n  labs(title = \"Each genre rewards a different sound\",\n       subtitle = \"Hits minus low performers. Green = hits score higher, red = lower\",\n       x = NULL, y = NULL) +\n  my_theme +\n  theme(panel.grid = element_blank())\n\n\n\n\n\n\n\n\nFigure 3\n\n\n\n\n\nA row that changes color across genres is a feature that helps in some genres and hurts in others, which the overall average in Finding 2 hides.\nInstrumentalness has some red in every genre, meaning that in each genre, hits are more likely to have vocals than low performers. Energy also has red in all categories, meaning hits are a little less energetic which is surprising. Acousticness is green in all, so hits are slightly more acoustic. Valence seems to depend more on genre, showing that hits are more happy in EDM and Latin, but more sad in R&B."
-  },
-  {
-    "objectID": "what_makes_a_hit.html#what-this-means",
-    "href": "what_makes_a_hit.html#what-this-means",
-    "title": "What Makes a Hit?",
-    "section": "What this means",
-    "text": "What this means\nAfter analyzing the data, I have found that hits do not have one secret sound. Overall differences are small, so audio features only explain a little of a songs popularity. One consistant aspect is vocals(low instrumentalness), especially in EDM. Besides that, what works depends on the genre, as with valence in EDM vs R&B. For artists and labels, that means that sound alone won’t predict a hit. An artists fame and promotion likely matter more."
+    "text": "Do popular songs on Spotify sound different from unpopular ones? Using about 26,000 songs across six genres, I compare the audio features of hits and low performers within each genre. The main finding: there’s no single “hit sound.” Vocals are the most consistent signal, and what else works depends on the genre.\nSkills: R, tidyverse (wrangling, pivots, joins), ggplot2",
+    "crumbs": [
+      "Story Telling"
+    ]
   }
 ]

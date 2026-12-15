@@ -3,18 +3,15 @@ project:
   output-dir: docs
 
 website:
-  title: "Your_Name - Data Science Portfolio"
+  title: "Tristan Weston - Data Science Portfolio"
   favicon: Images/favicon.png
   back-to-top-navigation: true
-  repo-url: https://github.com/username/username.github.io
+  repo-url: https://github.com/Twes77/Tristan_Weston_Portfolio
   #repo-actions: [issue] #if you want to allow others to report issues on your site uncomment this line
 
   page-footer: 
     border: true
-    left: "Your_Name 2024©"
-    right: 
-      - icon: linkedin
-        href: Your_LinkedIn_URL
+    left: "Tristan Weston 2026©"
 
   navbar:
     background: primary
@@ -80,8 +77,8 @@ website:
         - text: "Story Telling"
           file: story_telling.qmd
         - text: "---"
-        - text: "Project 1"
-          file: Story_Telling/project1.qmd
+        - text: "What Makes a Hit? (Spotify)"
+          file: what_makes_a_hit.qmd
         - text: "---"
         - text: "Project 2"
           file: Story_Telling/project2.qmd
